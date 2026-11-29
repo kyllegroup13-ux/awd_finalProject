@@ -12,20 +12,44 @@ use App\Http\Controllers\Api\PosProductController;
 | Cashier endpoints require authentication and the cashier role.
 */
 
+
 Route::get('/header-diagnostic', function () {
-    return response()->json(
-        ['message' => 'API header diagnostic successful']
-    )->header(
-        'Set-Cookie',
-        'api_probe=working; Max-Age=300; Path=/; Secure; HttpOnly; SameSite=Lax'
-    )->header(
-        'X-Diagnostic-Test',
-        'Laravel-API-Working'
-    )->header(
-        'Cache-Control',
-        'no-store'
-    );
+
+    $response = response()->json([
+        'message' => 'API header diagnostic successful',
+    ])
+        ->header(
+            'Set-Cookie',
+            'api_probe=working; Max-Age=300; Path=/; Secure; HttpOnly; SameSite=Lax'
+        )
+        ->header(
+            'X-Diagnostic-Test',
+            'Laravel-API-Working'
+        )
+        ->header(
+            'Cache-Control',
+            'no-store'
+        );
+
+    // Inspect headers before Laravel sends the response.
+    $internalHeaders = [
+        'content_type' => $response->headers->get('Content-Type'),
+        'x_diagnostic_test' => $response->headers->get('X-Diagnostic-Test'),
+        'cache_control' => $response->headers->get('Cache-Control'),
+        'set_cookie_present' => isset(
+            $response->headers->all()['set-cookie']
+        ),
+    ];
+
+    // Add the internal inspection results to the JSON body.
+    $response->setData([
+        'message' => 'API header diagnostic successful',
+        'internal_headers' => $internalHeaders,
+    ]);
+
+    return $response;
 });
+
 
 Route::middleware(['auth:sanctum', 'cashier'])
     ->prefix('cashier')
