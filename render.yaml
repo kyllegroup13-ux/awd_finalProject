@@ -58,6 +58,9 @@ services:
       - key: SESSION_SAME_SITE
         value: lax
 
+      - key: SESSION_HTTP_ONLY
+        value: "true"
+
       - key: CACHE_STORE
         value: file
 
