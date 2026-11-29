@@ -53,7 +53,7 @@ Route::middleware(['auth', 'owner'])->group(function () {
             ->get();
 
         $lowStockQuery = ProductVariant::query()
-            ->whereHas('product', fn ($query) => $query->notArchived())
+            ->whereHas('product', fn($query) => $query->notArchived())
             ->whereColumn('stock_quantity', '<=', 'reorder_level');
 
         return Inertia::render('dashboard', [
@@ -148,6 +148,18 @@ Route::middleware(['auth', 'owner'])->group(function () {
         ]);
     })->name('owner.products.index');
 
+    Route::get('/session-diagnostic', function (Request $request) {
+        return response()->json([
+            'session_driver' => config('session.driver'),
+            'secure_cookie' => config('session.secure'),
+            'same_site' => config('session.same_site'),
+            'http_only' => config('session.http_only'),
+            'session_available' => $request->hasSession(),
+            'session_started' => $request->session()->isStarted(),
+            'session_table' => config('session.table'),
+        ]);
+    });
+
     Route::post(
         '/owner/products',
         [ProductManagementController::class, 'store']
@@ -182,7 +194,7 @@ Route::middleware(['auth', 'owner'])->group(function () {
         ];
 
         $base = ProductVariant::query()
-            ->whereHas('product', fn ($query) => $query->notArchived());
+            ->whereHas('product', fn($query) => $query->notArchived());
         $counts = [
             'total' => (clone $base)->count(),
             'inStock' => (clone $base)
@@ -205,9 +217,9 @@ Route::middleware(['auth', 'owner'])->group(function () {
                 });
             })
             ->when($filters['category'], function ($query, $id) {
-                $query->whereHas('product', fn ($p) => $p->where('category_id', $id));
+                $query->whereHas('product', fn($p) => $p->where('category_id', $id));
             })
-            ->when($filters['size'], fn ($query, $size) => $query->where('size', $size))
+            ->when($filters['size'], fn($query, $size) => $query->where('size', $size))
             ->when($filters['status'] === 'in', function ($query) {
                 $query->where('stock_quantity', '>', 0)
                     ->whereColumn('stock_quantity', '>', 'reorder_level');
@@ -216,7 +228,7 @@ Route::middleware(['auth', 'owner'])->group(function () {
                 $query->where('stock_quantity', '>', 0)
                     ->whereColumn('stock_quantity', '<=', 'reorder_level');
             })
-            ->when($filters['status'] === 'out', fn ($query) => $query->where('stock_quantity', 0))
+            ->when($filters['status'] === 'out', fn($query) => $query->where('stock_quantity', 0))
             ->latest('id')
             ->paginate(10)
             ->withQueryString();
@@ -282,5 +294,5 @@ Route::middleware(['auth', 'cashier'])->group(function () {
 });
 
 // Authentication and account settings
-require __DIR__.'/settings.php';
-require __DIR__.'/auth.php';
+require __DIR__ . '/settings.php';
+require __DIR__ . '/auth.php';
