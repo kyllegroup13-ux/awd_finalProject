@@ -293,6 +293,24 @@ Route::get('/session-diagnostic', function (Request $request) {
     ]);
 });
 
+Route::get('/cookie-diagnostic', function () {
+    return response()->json([
+        'message' => 'Cookie diagnostic successful',
+    ])->withCookie(
+        cookie(
+            'cookie_probe',
+            'working',
+            5,
+            '/',
+            null,
+            true,
+            true,
+            false,
+            'lax'
+        )
+    );
+});
+
 // Authentication and account settings
 require __DIR__ . '/settings.php';
 require __DIR__ . '/auth.php';
