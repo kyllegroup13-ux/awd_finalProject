@@ -1,6 +1,6 @@
-
 <?php
 
+use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\CashierManagementController;
 use App\Http\Controllers\Owner\CategoryManagementController;
 use App\Http\Controllers\Owner\InventoryManagementController;
