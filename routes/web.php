@@ -148,18 +148,6 @@ Route::middleware(['auth', 'owner'])->group(function () {
         ]);
     })->name('owner.products.index');
 
-    Route::get('/session-diagnostic', function (Request $request) {
-        return response()->json([
-            'session_driver' => config('session.driver'),
-            'secure_cookie' => config('session.secure'),
-            'same_site' => config('session.same_site'),
-            'http_only' => config('session.http_only'),
-            'session_available' => $request->hasSession(),
-            'session_started' => $request->session()->isStarted(),
-            'session_table' => config('session.table'),
-        ]);
-    });
-
     Route::post(
         '/owner/products',
         [ProductManagementController::class, 'store']
@@ -291,6 +279,18 @@ Route::middleware(['auth', 'cashier'])->group(function () {
     Route::get('/cashier/sales-history', function () {
         return Inertia::render('cashier/sales-history');
     })->name('cashier.sales-history');
+});
+
+Route::get('/session-diagnostic', function (Request $request) {
+    return response()->json([
+        'session_driver' => config('session.driver'),
+        'secure_cookie' => config('session.secure'),
+        'same_site' => config('session.same_site'),
+        'http_only' => config('session.http_only'),
+        'session_available' => $request->hasSession(),
+        'session_started' => $request->session()->isStarted(),
+        'session_table' => config('session.table'),
+    ]);
 });
 
 // Authentication and account settings
