@@ -12,6 +12,21 @@ use App\Http\Controllers\Api\PosProductController;
 | Cashier endpoints require authentication and the cashier role.
 */
 
+Route::get('/header-diagnostic', function () {
+    return response()->json(
+        ['message' => 'API header diagnostic successful']
+    )->header(
+        'Set-Cookie',
+        'api_probe=working; Max-Age=300; Path=/; Secure; HttpOnly; SameSite=Lax'
+    )->header(
+        'X-Diagnostic-Test',
+        'Laravel-API-Working'
+    )->header(
+        'Cache-Control',
+        'no-store'
+    );
+});
+
 Route::middleware(['auth:sanctum', 'cashier'])
     ->prefix('cashier')
     ->group(function () {
