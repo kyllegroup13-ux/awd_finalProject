@@ -3,6 +3,7 @@ services:
   - type: web
     name: m3-dry-goods
     runtime: docker
+    region: singapore
     plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
