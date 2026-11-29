@@ -17,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
 
+        // Trust the reverse proxy forwarding headers from Render.
+        $middleware->trustProxies(at: '*');
+
         $middleware->statefulApi();
 
         // Existing Inertia middleware

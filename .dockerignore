@@ -31,3 +31,6 @@ coverage/
 *.zip
 .DS_Store
 Thumbs.db
+
+# Never include the local Vite development server indicator
+public/hot
