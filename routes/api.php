@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\PosProductController;
 */
 
 
+
 Route::get('/header-diagnostic', function () {
 
     $response = response()->json([
@@ -31,17 +32,32 @@ Route::get('/header-diagnostic', function () {
             'no-store'
         );
 
-    // Inspect headers before Laravel sends the response.
+    // Check whether PHP has already sent HTTP headers.
+    $headersSentFile = null;
+    $headersSentLine = null;
+
+    $headersAlreadySent = headers_sent(
+        $headersSentFile,
+        $headersSentLine
+    );
+
+    // Inspect Laravel and PHP response information.
     $internalHeaders = [
         'content_type' => $response->headers->get('Content-Type'),
         'x_diagnostic_test' => $response->headers->get('X-Diagnostic-Test'),
         'cache_control' => $response->headers->get('Cache-Control'),
+
         'set_cookie_present' => isset(
             $response->headers->all()['set-cookie']
         ),
+
+        'php_headers_already_sent' => $headersAlreadySent,
+        'headers_sent_file' => $headersSentFile,
+        'headers_sent_line' => $headersSentLine,
+        'output_buffer_level' => ob_get_level(),
+        'output_buffer_length' => ob_get_length(),
     ];
 
-    // Add the internal inspection results to the JSON body.
     $response->setData([
         'message' => 'API header diagnostic successful',
         'internal_headers' => $internalHeaders,
@@ -49,6 +65,7 @@ Route::get('/header-diagnostic', function () {
 
     return $response;
 });
+
 
 
 Route::middleware(['auth:sanctum', 'cashier'])
