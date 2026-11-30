@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\CashierManagementController;
 use App\Http\Controllers\Owner\CategoryManagementController;
@@ -305,6 +306,46 @@ Route::get('/cookie-diagnostic', function () {
         ]
     );
 });
+
+Route::get('/database-diagnostic', function () {
+
+    abort_unless(
+        Auth::check() &&
+        Auth::user()->role === 'owner',
+        403
+    );
+
+    try {
+        $connection = DB::connection();
+
+        $server = $connection->selectOne(
+            'SELECT
+                DATABASE() AS database_name,
+                @@hostname AS hostname,
+                @@port AS port,
+                VERSION() AS version'
+        );
+
+        return response()->json([
+            'status' => 'Connected',
+            'driver' => $connection->getDriverName(),
+            'configured_host' => $connection->getConfig('host'),
+            'configured_port' => $connection->getConfig('port'),
+            'configured_database' => $connection->getConfig('database'),
+            'actual_server' => $server,
+        ]);
+
+    } catch (\Throwable $e) {
+
+        report($e);
+
+        return response()->json([
+            'status' => 'Database connection failed'
+        ], 503);
+    }
+
+})->middleware('auth');
+
 
 
 // Authentication and account settings
