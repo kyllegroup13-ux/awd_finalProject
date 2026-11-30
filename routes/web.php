@@ -307,6 +307,7 @@ Route::get('/cookie-diagnostic', function () {
     );
 });
 
+
 Route::get('/database-diagnostic', function () {
 
     abort_unless(
@@ -318,21 +319,45 @@ Route::get('/database-diagnostic', function () {
     try {
         $connection = DB::connection();
 
+        // Verify the actual production server
         $server = $connection->selectOne(
-            'SELECT
-                DATABASE() AS database_name,
-                @@hostname AS hostname,
-                @@port AS port,
-                VERSION() AS version'
+            'SELECT DATABASE() AS database_name,
+                    @@hostname AS hostname,
+                    @@port AS port,
+                    VERSION() AS version'
+        );
+
+        // Inspect all primary ID columns
+        $idColumns = $connection->select(
+            "SELECT
+                TABLE_NAME,
+                COLUMN_NAME,
+                COLUMN_TYPE,
+                COLUMN_KEY,
+                EXTRA
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+             AND COLUMN_NAME = 'id'
+             ORDER BY TABLE_NAME"
+        );
+
+        // Inspect inventory transaction table definition
+        $inventoryTable = $connection->selectOne(
+            'SHOW CREATE TABLE inventory_transactions'
+        );
+
+        // Check TiDB AUTO_INCREMENT configuration
+        $autoIncSetting = $connection->select(
+            "SHOW VARIABLES LIKE 'tidb_allow_remove_auto_inc'"
         );
 
         return response()->json([
             'status' => 'Connected',
-            'driver' => $connection->getDriverName(),
-            'configured_host' => $connection->getConfig('host'),
-            'configured_port' => $connection->getConfig('port'),
-            'configured_database' => $connection->getConfig('database'),
-            'actual_server' => $server,
+            'server' => $server,
+            'id_columns' => $idColumns,
+            'inventory_transactions_definition' =>
+                (array) $inventoryTable,
+            'auto_increment_setting' => $autoIncSetting,
         ]);
 
     } catch (\Throwable $e) {
@@ -340,7 +365,7 @@ Route::get('/database-diagnostic', function () {
         report($e);
 
         return response()->json([
-            'status' => 'Database connection failed'
+            'status' => 'Diagnostic failed'
         ], 503);
     }
 
