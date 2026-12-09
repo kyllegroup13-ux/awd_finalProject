@@ -31,6 +31,7 @@ it('allows an owner to upload a product image when creating a product', function
             'size' => 'M',
             'color' => 'Black',
             'price' => 299.00,
+            'cost_price' => 150.00,
             'stock_quantity' => 12,
             'reorder_level' => 4,
         ]],

@@ -11,6 +11,8 @@ use Inertia\Testing\AssertableInertia;
 use Laravel\Sanctum\Sanctum;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\getJson;
+use function Pest\Laravel\postJson;
 
 it('creates each product variant with its own stock quantity', function () {
     $owner = User::factory()->create([
@@ -30,6 +32,7 @@ it('creates each product variant with its own stock quantity', function () {
                 'size' => 'S',
                 'color' => 'Black',
                 'price' => 299,
+                'cost_price' => 150, 
                 'stock_quantity' => 3,
                 'reorder_level' => 2,
             ],
@@ -38,6 +41,7 @@ it('creates each product variant with its own stock quantity', function () {
                 'size' => 'M',
                 'color' => 'Black',
                 'price' => 299,
+                'cost_price' => 150,
                 'stock_quantity' => 8,
                 'reorder_level' => 2,
             ],
@@ -110,21 +114,23 @@ it('archives and restores a product while preserving its inventory history', fun
         ->assertOk()
         ->assertJsonPath('message', 'Product archived successfully.');
 
-    $this->assertDatabaseHas('products', [
-        'id' => $product->id,
-        'is_archived' => true,
-    ]);
-    $this->assertDatabaseHas('product_variants', [
-        'id' => $variant->id,
-    ]);
-    $this->assertDatabaseHas('inventory_transactions', [
-        'id' => $transaction->id,
-    ]);
+    expect(DB::table('products')
+        ->where('id', $product->id)
+        ->where('is_archived', true)
+        ->exists())->toBeTrue();
+
+    expect(DB::table('product_variants')
+        ->where('id', $variant->id)
+        ->exists())->toBeTrue();
+
+    expect(DB::table('inventory_transactions')
+        ->where('id', $transaction->id)
+        ->exists())->toBeTrue();
 
     actingAs($owner)
         ->get('/owner/manage/products')
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
+        ->assertInertia(fn(AssertableInertia $page) => $page
             ->component('owner/products')
             ->where('archivedCount', 1)
             ->where('products.data', []));
@@ -132,7 +138,7 @@ it('archives and restores a product while preserving its inventory history', fun
     actingAs($owner)
         ->get('/owner/manage/products?archived=1')
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
+        ->assertInertia(fn(AssertableInertia $page) => $page
             ->component('owner/products')
             ->where('archived', true)
             ->where('archivedCount', 1)
@@ -143,15 +149,15 @@ it('archives and restores a product while preserving its inventory history', fun
         ->assertOk()
         ->assertJsonPath('message', 'Product restored successfully.');
 
-    $this->assertDatabaseHas('products', [
-        'id' => $product->id,
-        'is_archived' => false,
-    ]);
+    expect(DB::table('products')
+        ->where('id', $product->id)
+        ->where('is_archived', false)
+        ->exists())->toBeTrue();
 
     actingAs($owner)
         ->get('/owner/manage/products')
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
+        ->assertInertia(fn(AssertableInertia $page) => $page
             ->component('owner/products')
             ->where('archivedCount', 0)
             ->where('products.data.0.id', $product->id));
@@ -186,11 +192,11 @@ it('hides archived products from checkout and rejects a direct checkout request'
 
     Sanctum::actingAs($cashier);
 
-    $this->getJson('/api/cashier/products')
+    getJson('/api/cashier/products')
         ->assertOk()
         ->assertJsonMissing(['id' => $product->id]);
 
-    $this->postJson('/api/cashier/checkout', [
+    postJson('/api/cashier/checkout', [
         'idempotency_key' => '00000000-0000-4000-8000-000000000001',
         'items' => [
             [

@@ -40,6 +40,7 @@ function makeApiTestVariant(): ProductVariant
         'size' => 'M',
         'color' => 'Black',
         'price' => '200.00',
+        'cost_price' => '100.00',
         'stock_quantity' => 10,
         'reorder_level' => 2,
     ]);

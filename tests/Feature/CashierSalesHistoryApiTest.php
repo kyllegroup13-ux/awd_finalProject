@@ -41,6 +41,7 @@ function createSalesHistoryVariant(): ProductVariant
         'size' => 'M',
         'color' => 'Black',
         'price' => '200.00',
+        'cost_price' => '100.00',
         'stock_quantity' => 50,
         'reorder_level' => 5,
     ]);
