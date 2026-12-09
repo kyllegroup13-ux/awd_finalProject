@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Category;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Sale;
@@ -153,6 +154,99 @@ test('cashiers cannot access product sales analytics', function () {
             'to' => '2026-11-10',
         ]))
         ->assertForbidden();
+});
+
+test('owners can browse completed transaction records within a date range', function () {
+    $owner = User::factory()->create(['role' => 'owner']);
+    $cashier = User::factory()->create(['role' => 'cashier']);
+
+    $inRange = Sale::create([
+        'receipt_number' => 'RECORD-001',
+        'cashier_id' => $cashier->id,
+        'subtotal' => '250.00',
+        'discount' => '0.00',
+        'total_amount' => '250.00',
+        'status' => 'completed',
+    ]);
+    $inRange->forceFill(['created_at' => Carbon::parse('2026-11-10 12:00:00')])->save();
+    Payment::create([
+        'sale_id' => $inRange->id,
+        'payment_method' => 'cash',
+        'amount_received' => '250.00',
+        'amount_paid' => '250.00',
+        'change_amount' => '0.00',
+        'reference_number' => null,
+    ]);
+
+    $outsideRange = Sale::create([
+        'receipt_number' => 'RECORD-002',
+        'cashier_id' => $cashier->id,
+        'subtotal' => '300.00',
+        'discount' => '0.00',
+        'total_amount' => '300.00',
+        'status' => 'completed',
+    ]);
+    $outsideRange->forceFill(['created_at' => Carbon::parse('2026-11-11 12:00:00')])->save();
+
+    Sale::create([
+        'receipt_number' => 'RECORD-003',
+        'cashier_id' => $cashier->id,
+        'subtotal' => '400.00',
+        'discount' => '0.00',
+        'total_amount' => '400.00',
+        'status' => 'pending',
+    ])->forceFill(['created_at' => Carbon::parse('2026-11-10 13:00:00')])->save();
+
+    actingAs($owner)
+        ->getJson(route('owner.sales-analytics.transactions', [
+            'from' => '2026-11-10',
+            'to' => '2026-11-10',
+            'per_page' => 500,
+        ]))
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.receipt_number', 'RECORD-001')
+        ->assertJsonPath('data.0.cashier_name', $cashier->name)
+        ->assertJsonPath('data.0.payment_method', 'cash')
+        ->assertJsonPath('data.0.total_amount', '250.00')
+        ->assertJsonPath('per_page', 500)
+        ->assertJsonPath('total', 1);
+});
+
+test('cashiers cannot access transaction records', function () {
+    $cashier = User::factory()->create(['role' => 'cashier']);
+
+    actingAs($cashier)
+        ->getJson(route('owner.sales-analytics.transactions', [
+            'from' => '2026-11-10',
+            'to' => '2026-11-10',
+        ]))
+        ->assertForbidden();
+});
+
+test('transaction records require a valid date range', function () {
+    $owner = User::factory()->create(['role' => 'owner']);
+
+    actingAs($owner)
+        ->getJson(route('owner.sales-analytics.transactions', [
+            'from' => '2026-11-11',
+            'to' => '2026-11-10',
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('to');
+});
+
+test('transaction records reject page sizes above the export limit', function () {
+    $owner = User::factory()->create(['role' => 'owner']);
+
+    actingAs($owner)
+        ->getJson(route('owner.sales-analytics.transactions', [
+            'from' => '2026-11-10',
+            'to' => '2026-11-10',
+            'per_page' => 501,
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('per_page');
 });
 
 test('owners can see gross income from completed sale subtotals', function () {

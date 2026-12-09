@@ -1,5 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
-import { CalendarDays, Download, RefreshCw, Search, ShoppingCart, TrendingUp, UserRound, Wallet } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, ReceiptText, RefreshCw, Search, ShoppingCart, TrendingUp, UserRound, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { OwnerSidebar } from '@/components/owner-sidebar';
@@ -29,6 +29,20 @@ type SummaryResponse = {
     eligible_sales_count: number;
     total_completed_sales: number;
 };
+type TransactionRecord = {
+    receipt_number: string;
+    created_at: string;
+    cashier_name: string | null;
+    payment_method: string | null;
+    total_amount: string | number;
+};
+type TransactionPage = {
+    data: TransactionRecord[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+};
 type PageProps = { auth?: { user?: { name: string } | null } };
 
 const money = (value: number) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value);
@@ -43,6 +57,65 @@ const daysAgo = (count: number) => {
     return dateString(date);
 };
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+const transactionDateTime = (iso: string) =>
+    new Date(iso).toLocaleString('en-PH', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+const transactionTableRow = (transaction: TransactionRecord) => [
+    transactionDateTime(transaction.created_at),
+    transaction.receipt_number,
+    transaction.cashier_name ?? '—',
+    transaction.payment_method ?? '—',
+    money(Number(transaction.total_amount) || 0),
+];
+const csvCell = (value: string) => {
+    const safeValue = /^[\t\r ]*[=+\-@]/.test(value) ? `'${value}` : value;
+    return `"${safeValue.replace(/"/g, '""')}"`;
+};
+
+async function fetchAllTransactions(from: string, to: string): Promise<TransactionRecord[]> {
+    const records: TransactionRecord[] = [];
+    let page = 1;
+    let lastPage = 1;
+    let expectedTotal = 0;
+
+    do {
+        const params = new URLSearchParams({ from, to, page: String(page), per_page: '500' });
+        const response = await fetch(`/owner/sales-analytics/transactions?${params.toString()}`, {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) throw new Error(`Unable to load transaction records for export (${response.status}).`);
+
+        const result = (await response.json()) as TransactionPage;
+        if (
+            !result ||
+            !Array.isArray(result.data) ||
+            typeof result.current_page !== 'number' ||
+            result.current_page !== page ||
+            typeof result.last_page !== 'number' ||
+            result.last_page < result.current_page ||
+            typeof result.total !== 'number'
+        ) {
+            throw new Error('Transaction records response is incomplete.');
+        }
+
+        records.push(...result.data);
+        expectedTotal = result.total;
+        lastPage = result.last_page;
+        page += 1;
+    } while (page <= lastPage);
+
+    if (records.length !== expectedTotal) {
+        throw new Error('Unable to load every transaction record for export.');
+    }
+
+    return records;
+}
 
 type ChartEntry = { label: string; revenue: number; count: number };
 function RevenueChart({ entries }: { entries: ChartEntry[] }) {
@@ -210,7 +283,16 @@ export default function OwnerReports() {
         eligible_sales_count: 0,
         total_completed_sales: 0,
     });
+    const [profitLoading, setProfitLoading] = useState(true);
     const [profitError, setProfitError] = useState('');
+    const [transactions, setTransactions] = useState<TransactionPage | null>(null);
+    const [transactionsLoading, setTransactionsLoading] = useState(true);
+    const [transactionsError, setTransactionsError] = useState('');
+    const [transactionPage, setTransactionPage] = useState(1);
+    const [csvLoading, setCsvLoading] = useState(false);
+    const [csvError, setCsvError] = useState('');
+    const [pdfLoading, setPdfLoading] = useState(false);
+    const [pdfError, setPdfError] = useState('');
     const [filterError, setFilterError] = useState('');
     const [reloadKey, setReloadKey] = useState(0);
 
@@ -278,6 +360,7 @@ export default function OwnerReports() {
     useEffect(() => {
         const controller = new AbortController();
         async function loadProfitSummary() {
+            setProfitLoading(true);
             setProfitError('');
             try {
                 const params = new URLSearchParams({ from: range.from, to: range.to });
@@ -293,11 +376,54 @@ export default function OwnerReports() {
                 if (!controller.signal.aborted) {
                     setProfitError(caught instanceof Error ? caught.message : 'Unable to load profit summary.');
                 }
+            } finally {
+                if (!controller.signal.aborted) setProfitLoading(false);
             }
         }
         void loadProfitSummary();
         return () => controller.abort();
     }, [range, reloadKey]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        async function loadTransactions() {
+            setTransactionsLoading(true);
+            setTransactionsError('');
+            try {
+                const params = new URLSearchParams({
+                    from: range.from,
+                    to: range.to,
+                    page: String(transactionPage),
+                });
+                const response = await fetch(`/owner/sales-analytics/transactions?${params.toString()}`, {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
+                if (!response.ok) throw new Error(`Unable to load transaction records (${response.status}).`);
+                const result = (await response.json()) as TransactionPage;
+                if (
+                    !result ||
+                    !Array.isArray(result.data) ||
+                    typeof result.current_page !== 'number' ||
+                    typeof result.last_page !== 'number' ||
+                    typeof result.per_page !== 'number' ||
+                    typeof result.total !== 'number'
+                ) {
+                    throw new Error('Transaction records response is incomplete.');
+                }
+                if (!controller.signal.aborted) setTransactions(result);
+            } catch (caught) {
+                if (!controller.signal.aborted) {
+                    setTransactionsError(caught instanceof Error ? caught.message : 'Unable to load transaction records.');
+                }
+            } finally {
+                if (!controller.signal.aborted) setTransactionsLoading(false);
+            }
+        }
+        void loadTransactions();
+        return () => controller.abort();
+    }, [range, reloadKey, transactionPage]);
 
     const filtered = useMemo(() => daily.filter((item) => item.period >= range.from && item.period <= range.to), [daily, range]);
     const totalRevenue = filtered.reduce((sum, item) => sum + (Number(item.total_revenue) || 0), 0);
@@ -305,6 +431,28 @@ export default function OwnerReports() {
     const totalTransactions = filtered.reduce((sum, item) => sum + (Number(item.transaction_count) || 0), 0);
     const averageSale = totalTransactions > 0 ? totalRevenue / totalTransactions : 0;
     const chart = useMemo(() => makeBuckets(filtered, range.from, range.to), [filtered, range]);
+    const reportSummaryRows = [
+        ['Total revenue', money(totalRevenue)],
+        ['Gross income', money(grossIncome)],
+        ['Average sale', money(averageSale)],
+        ['Estimated gross profit', money(Number(profitSummary.total_profit) || 0)],
+        ['Sales with recorded costs', `${profitSummary.eligible_sales_count} of ${profitSummary.total_completed_sales}`],
+        [
+            'Best-selling product',
+            productStats?.best_selling_product
+                ? `${productStats.best_selling_product.product_name} (${Number(productStats.best_selling_product.units_sold).toLocaleString('en-PH')} units, ${money(Number(productStats.best_selling_product.revenue) || 0)})`
+                : 'None',
+        ],
+        [
+            'Least-selling product',
+            productStats?.least_selling_product
+                ? `${productStats.least_selling_product.product_name} (${Number(productStats.least_selling_product.units_sold).toLocaleString('en-PH')} units, ${money(Number(productStats.least_selling_product.revenue) || 0)})`
+                : 'None',
+        ],
+    ];
+    const trendRows = chart.length > 0
+        ? chart.map((entry) => [entry.label, String(entry.count), money(entry.revenue)])
+        : [['No sales in this date range', '—', '—']];
 
     function applyFilter(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -314,29 +462,156 @@ export default function OwnerReports() {
             setFilterError('The To date must be the same as or later than the From date.');
         } else {
             setFilterError('');
+            setTransactionPage(1);
             setRange({ from: fromInput, to: toInput });
         }
     }
 
-    function exportCsv() {
-        const rows = [
-            ['Date', 'Completed Transactions', 'Revenue PHP', 'Gross Income PHP'],
-            ...filtered.map((day) => [
-                day.period,
-                String(day.transaction_count),
-                String(day.total_revenue),
-                String(day.total_gross_income),
-            ]),
-        ];
-        const csv = rows.map((row) => row.map((value) => `"${value.replace(/"/g, '""')}"`).join(',')).join('\r\n');
-        const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }));
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = `m3-sales-report-${range.from}-to-${range.to}.csv`;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(url);
+    async function exportCsv() {
+        setCsvLoading(true);
+        setCsvError('');
+        try {
+            const exportTransactions = await fetchAllTransactions(range.from, range.to);
+            const dailyRows = filtered.length > 0
+                ? filtered.map((day) => [
+                    day.period,
+                    Number(day.transaction_count).toLocaleString('en-PH'),
+                    money(Number(day.total_revenue) || 0),
+                    money(Number(day.total_gross_income) || 0),
+                ])
+                : [['No sales in this date range', '', '', '']];
+            const transactionRows = exportTransactions.length > 0
+                ? exportTransactions.map(transactionTableRow)
+                : [['No completed transactions in this date range', '', '', '', '']];
+            const rows = [
+                ['M3 Dry Goods Sales Report'],
+                ['Date range', '', range.from, '', range.to],
+                ['Generated at', '', new Date().toLocaleString('en-PH')],
+                [],
+                [],
+                ['Report Summary'],
+                ['Metric', '', 'Value'],
+                ...reportSummaryRows.map(([metric, value]) => [metric, '', value]),
+                [],
+                [],
+                ['Revenue Trend Data'],
+                ['Period', 'Transactions', 'Revenue (PHP)'],
+                ...trendRows,
+                [],
+                [],
+                ['Daily Sales Data'],
+                ['Date', 'Transactions', 'Revenue (PHP)', 'Gross (PHP)'],
+                ...dailyRows,
+                [],
+                [],
+                ['Transaction Records', `${exportTransactions.length} completed transactions`],
+                ['Date/time', 'Receipt', 'Cashier', 'Payment', 'Total (PHP)'],
+                ...transactionRows,
+            ];
+            const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+            const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }));
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = `m3-sales-report-${range.from}-to-${range.to}.csv`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+        } catch (caught) {
+            setCsvError(caught instanceof Error ? caught.message : 'Unable to generate the sales report CSV.');
+        } finally {
+            setCsvLoading(false);
+        }
+    }
+
+    async function exportPdf() {
+        setPdfLoading(true);
+        setPdfError('');
+        try {
+            const exportTransactions = await fetchAllTransactions(range.from, range.to);
+            const expectedTotal = exportTransactions.length;
+
+            const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+            const document = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+            const pageWidth = document.internal.pageSize.getWidth();
+            const margin = 14;
+            document.setFont('helvetica', 'bold');
+            document.setFontSize(18);
+            document.setTextColor(25, 25, 28);
+            document.text('Sales Report', margin, 17);
+            document.setFont('helvetica', 'normal');
+            document.setFontSize(10);
+            document.setTextColor(95, 95, 105);
+            document.text(`Date range: ${range.from} to ${range.to}`, margin, 24);
+            document.text(
+                `Generated: ${new Date().toLocaleString('en-PH')}`,
+                pageWidth - margin,
+                24,
+                { align: 'right' },
+            );
+            autoTable(document, {
+                startY: 30,
+                head: [['Report summary', 'Value']],
+                body: reportSummaryRows,
+                theme: 'striped',
+                styles: { fontSize: 9, cellPadding: 2.5 },
+                headStyles: { fillColor: [98, 93, 255] },
+                margin: { left: margin, right: margin },
+            });
+
+            document.addPage();
+            document.setFont('helvetica', 'bold');
+            document.setFontSize(15);
+            document.setTextColor(25, 25, 28);
+            document.text('Revenue Trend Data', margin, 17);
+            autoTable(document, {
+                startY: 23,
+                head: [['Period', 'Completed transactions', 'Revenue']],
+                body: trendRows,
+                theme: 'striped',
+                styles: { fontSize: 9, cellPadding: 2.5 },
+                headStyles: { fillColor: [98, 93, 255] },
+                margin: { left: margin, right: margin },
+            });
+
+            document.addPage();
+            document.setFont('helvetica', 'bold');
+            document.setFontSize(15);
+            document.setTextColor(25, 25, 28);
+            document.text(`Transaction Records (${expectedTotal})`, margin, 17);
+            autoTable(document, {
+                startY: 23,
+                head: [['Date & time', 'Receipt', 'Cashier', 'Payment method', 'Total']],
+                body: exportTransactions.length > 0
+                    ? exportTransactions.map(transactionTableRow)
+                    : [['No completed transactions in this date range', '', '', '', '']],
+                theme: 'striped',
+                styles: { fontSize: 8, cellPadding: 2 },
+                headStyles: { fillColor: [98, 93, 255] },
+                columnStyles: { 4: { halign: 'right' } },
+                margin: { left: margin, right: margin },
+            });
+
+            const pageCount = document.getNumberOfPages();
+            for (let currentPage = 1; currentPage <= pageCount; currentPage += 1) {
+                document.setPage(currentPage);
+                document.setFont('helvetica', 'normal');
+                document.setFontSize(8);
+                document.setTextColor(120, 120, 128);
+                document.text(
+                    `Page ${currentPage} of ${pageCount}`,
+                    pageWidth - margin,
+                    document.internal.pageSize.getHeight() - 7,
+                    { align: 'right' },
+                );
+            }
+
+            document.save(`m3-sales-report-${range.from}-to-${range.to}.pdf`);
+        } catch (caught) {
+            setPdfError(caught instanceof Error ? caught.message : 'Unable to generate the sales report PDF.');
+        } finally {
+            setPdfLoading(false);
+        }
     }
 
     return (
@@ -371,16 +646,55 @@ export default function OwnerReports() {
                                 <h2 className="text-2xl font-bold tracking-tight text-[#19191C] sm:text-3xl">Sales performance</h2>
                                 <p className="mt-2 text-sm text-gray-500">Track revenue and transaction activity for a date range.</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={exportCsv}
-                                disabled={loading || !!error || filtered.length === 0}
-                                className="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
-                            >
-                                <Download className="size-4 text-violet-600" />
-                                Export CSV
-                            </button>
+                            <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+                                <button
+                                    type="button"
+                                    onClick={exportCsv}
+                                    disabled={csvLoading || loading || !!error || productLoading || !!productError || profitLoading || !!profitError || filtered.length === 0}
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <Download className="size-4 text-violet-600" />
+                                    {csvLoading ? 'Generating CSV...' : 'Export CSV'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={exportPdf}
+                                    disabled={pdfLoading || loading || !!error || productLoading || !!productError || profitLoading || !!profitError}
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-200 transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <Download className="size-4" />
+                                    {pdfLoading ? 'Generating PDF...' : 'Export PDF'}
+                                </button>
+                            </div>
                         </section>
+
+                        {csvError && (
+                            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                                <span>{csvError}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setCsvError('')}
+                                    aria-label="Dismiss CSV export error"
+                                    className="rounded-lg px-2 py-1 font-semibold hover:bg-red-100"
+                                >
+                                    Dismiss
+                                </button>
+                            </div>
+                        )}
+
+                        {pdfError && (
+                            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                                <span>{pdfError}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setPdfError('')}
+                                    aria-label="Dismiss PDF export error"
+                                    className="rounded-lg px-2 py-1 font-semibold hover:bg-red-100"
+                                >
+                                    Dismiss
+                                </button>
+                            </div>
+                        )}
 
                         <section className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm shadow-gray-200/40">
                             <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-4 sm:px-5">
@@ -592,6 +906,117 @@ export default function OwnerReports() {
                                         <CalendarDays className="size-6" />
                                     </span>
                                     <p className="text-sm font-semibold text-gray-700">No sales in this date range</p>
+                                    <p className="text-xs text-gray-500">Try selecting a different period.</p>
+                                </div>
+                            )}
+                        </section>
+                        <section className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm shadow-gray-200/40">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-4 sm:px-5">
+                                <div className="flex items-center gap-3">
+                                    <span className="flex size-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                                        <ReceiptText className="size-5" />
+                                    </span>
+                                    <div>
+                                        <h2 className="text-base font-bold text-[#19191C]">Transaction records</h2>
+                                        <p className="mt-0.5 text-xs text-gray-500">
+                                            Completed sales from {dayLabel(range.from)} to {dayLabel(range.to)}
+                                        </p>
+                                    </div>
+                                </div>
+                                <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                                    Completed only
+                                </span>
+                            </div>
+                            {transactionsError ? (
+                                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-red-700">
+                                    <span>{transactionsError}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setReloadKey((key) => key + 1)}
+                                        className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-semibold transition hover:bg-red-100"
+                                    >
+                                        <RefreshCw className="size-4" />
+                                        Retry
+                                    </button>
+                                </div>
+                            ) : transactionsLoading ? (
+                                <div className="flex min-h-40 items-center justify-center gap-3 text-sm text-gray-500">
+                                    <span className="size-5 animate-spin rounded-full border-2 border-violet-200 border-t-violet-600" />
+                                    Loading transaction records...
+                                </div>
+                            ) : transactions && transactions.data.length > 0 ? (
+                                <>
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full min-w-[720px] text-left text-sm">
+                                            <thead className="bg-gray-50 text-xs font-semibold tracking-wide text-gray-500 uppercase">
+                                                <tr>
+                                                    <th scope="col" className="px-5 py-3">Date &amp; time</th>
+                                                    <th scope="col" className="px-5 py-3">Receipt</th>
+                                                    <th scope="col" className="px-5 py-3">Cashier</th>
+                                                    <th scope="col" className="px-5 py-3">Payment method</th>
+                                                    <th scope="col" className="px-5 py-3 text-right">Total</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-gray-100">
+                                                {transactions.data.map((transaction) => (
+                                                    <tr key={transaction.receipt_number} className="transition hover:bg-violet-50/40">
+                                                        <td className="whitespace-nowrap px-5 py-4 text-gray-600">
+                                                            {transactionDateTime(transaction.created_at)}
+                                                        </td>
+                                                        <td className="whitespace-nowrap px-5 py-4 font-semibold text-[#19191C]">
+                                                            {transaction.receipt_number}
+                                                        </td>
+                                                        <td className="whitespace-nowrap px-5 py-4 text-gray-600">
+                                                            {transaction.cashier_name ?? '—'}
+                                                        </td>
+                                                        <td className="whitespace-nowrap px-5 py-4 text-gray-600">
+                                                            {transaction.payment_method ?? '—'}
+                                                        </td>
+                                                        <td className="whitespace-nowrap px-5 py-4 text-right font-bold text-[#19191C]">
+                                                            {money(Number(transaction.total_amount) || 0)}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 sm:px-5">
+                                        <p className="text-xs text-gray-500">
+                                            Showing {(transactions.current_page - 1) * transactions.per_page + 1}–
+                                            {Math.min(transactions.current_page * transactions.per_page, transactions.total)} of{' '}
+                                            {transactions.total.toLocaleString()} transactions
+                                        </p>
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => setTransactionPage((page) => page - 1)}
+                                                disabled={transactionsLoading || transactions.current_page <= 1}
+                                                aria-label="Previous transaction page"
+                                                className="flex size-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                            >
+                                                <ChevronLeft className="size-4" />
+                                            </button>
+                                            <span className="text-xs font-medium text-gray-600">
+                                                Page {transactions.current_page} of {transactions.last_page}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTransactionPage((page) => page + 1)}
+                                                disabled={transactionsLoading || transactions.current_page >= transactions.last_page}
+                                                aria-label="Next transaction page"
+                                                className="flex size-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                            >
+                                                <ChevronRight className="size-4" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="flex min-h-40 flex-col items-center justify-center gap-2 px-5 text-center">
+                                    <span className="flex size-11 items-center justify-center rounded-xl bg-gray-50 text-gray-400">
+                                        <ReceiptText className="size-5" />
+                                    </span>
+                                    <p className="text-sm font-semibold text-gray-700">No completed transactions in this date range</p>
                                     <p className="text-xs text-gray-500">Try selecting a different period.</p>
                                 </div>
                             )}

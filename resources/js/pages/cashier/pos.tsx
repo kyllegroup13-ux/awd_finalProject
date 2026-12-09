@@ -690,21 +690,26 @@ export default function CashierPOS() {
                                         : null;
 
                                     return (
-                                        <article key={product.id} className="flex min-w-0 flex-col rounded-lg border border-[#D8D8D8] bg-white p-2 shadow-sm">
-                                            <div className="mb-2 flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md bg-[#EEEEEE]">
+                                        <article key={product.id} className="flex min-w-0 flex-col rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition hover:border-sky-300 hover:shadow-md">
+                                            <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md bg-sky-50">
                                                 {image ? (
                                                     <img src={image} alt={product.name} className="h-full w-full object-contain" loading="lazy" />
                                                 ) : (
-                                                    <ShoppingBag className="size-10 text-gray-300" aria-hidden="true" />
+                                                    <ShoppingBag className="size-10 text-sky-300" aria-hidden="true" />
                                                 )}
                                             </div>
-                                            <h2 className="truncate text-xs font-bold" title={product.name}>{product.name}</h2>
-                                            <p className="mt-0.5 text-xs font-extrabold">{money(Number(variant.price))}</p>
-                                            <p className={`mt-1 text-[11px] font-semibold ${stock > 0 ? 'text-green-600' : 'text-red-500'}`}>
-                                                {stock > 0 ? `In Stock (${stock})` : 'Out of Stock'}
-                                            </p>
-                                            <div className="mt-2 grid grid-cols-2 gap-2">
-                                                <label className="min-w-0 text-[10px] font-semibold text-gray-600">
+                                            <span className="mt-3 w-fit max-w-full truncate rounded bg-sky-50 px-2 py-1 text-[10px] font-medium text-sky-700" title={variant.sku}>
+                                                SKU: {variant.sku}
+                                            </span>
+                                            <div className="mt-2 flex min-w-0 flex-col gap-1">
+                                                <h2 className="truncate text-base font-bold text-slate-900" title={product.name}>{product.name}</h2>
+                                                <p className="text-sm font-extrabold text-sky-700">{money(Number(variant.price))}</p>
+                                                <p className={`mt-0.5 text-xs font-semibold ${stock > 0 ? 'text-green-600' : 'text-red-500'}`}>
+                                                    {stock > 0 ? `In Stock (${stock})` : 'Out of Stock'}
+                                                </p>
+                                            </div>
+                                            <div className="mt-4 grid grid-cols-2 gap-2">
+                                                <label className="flex min-w-0 flex-col gap-1 text-[10px] font-semibold text-slate-500">
                                                     Size
                                                     <select
                                                         aria-label={`${product.name} size`}
@@ -725,7 +730,7 @@ export default function CashierPOS() {
                                                                 }));
                                                             }
                                                         }}
-                                                        className="mt-1 w-full min-w-0 rounded border border-gray-300 bg-white px-2 py-1.5 text-xs text-[#202020] disabled:bg-gray-100"
+                                                        className="w-full min-w-0 rounded border border-slate-300 bg-white px-2 py-2 text-xs text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100 disabled:bg-slate-50"
                                                     >
                                                         {sizes.length === 0 ? (
                                                             <option value="">No sizes in stock</option>
@@ -736,7 +741,7 @@ export default function CashierPOS() {
                                                         ))}
                                                     </select>
                                                 </label>
-                                                <label className="min-w-0 text-[10px] font-semibold text-gray-600">
+                                                <label className="flex min-w-0 flex-col gap-1 text-[10px] font-semibold text-slate-500">
                                                     Color
                                                     <select
                                                         aria-label={`${product.name} color`}
@@ -754,7 +759,7 @@ export default function CashierPOS() {
                                                                 }));
                                                             }
                                                         }}
-                                                        className="mt-1 w-full min-w-0 rounded border border-gray-300 bg-white px-2 py-1.5 text-xs text-[#202020] disabled:bg-gray-100"
+                                                        className="w-full min-w-0 rounded border border-slate-300 bg-white px-2 py-2 text-xs text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100 disabled:bg-slate-50"
                                                     >
                                                         {colors.length === 0 ? (
                                                             <option value="">No colors in stock</option>
@@ -766,18 +771,15 @@ export default function CashierPOS() {
                                                     </select>
                                                 </label>
                                             </div>
-                                            <div className="mt-auto flex items-center gap-1 pt-2">
-                                                <span className="min-w-0 flex-1 truncate text-[10px] text-gray-500" title={variant.sku}>
-                                                    SKU: {variant.sku}
-                                                </span>
+                                            <div className="mt-auto pt-4">
                                                 <button
                                                     type="button"
                                                     onClick={() => addToCart(product, variant)}
                                                     disabled={unavailable}
-                                                    aria-label={`Add ${product.name}, ${variant.size ?? ''} ${variant.color ?? ''} to sale`}
-                                                    className="flex size-8 items-center justify-center rounded bg-[#D8D8D8] hover:bg-[#B9B9B9] disabled:cursor-not-allowed disabled:opacity-40"
+                                                    aria-label={`Add ${product.name}, ${variant.size ?? ''} ${variant.color ?? ''} to checkout`}
+                                                    className="flex w-full items-center justify-center rounded-lg bg-sky-600 px-3 py-2 text-sm font-semibold text-white shadow-sm shadow-sky-200 transition hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none"
                                                 >
-                                                    <Plus className="size-4" />
+                                                    Add to Checkout
                                                 </button>
                                             </div>
                                         </article>

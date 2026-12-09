@@ -1,6 +1,6 @@
 import { OwnerSidebar } from '@/components/owner-sidebar';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { AlertTriangle, CalendarDays, CheckCircle2, LoaderCircle, Mail, Plus, ShieldCheck, UserPlus, UserRound, UserX, Users, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, KeyRound, LoaderCircle, Mail, Plus, ShieldCheck, UserPlus, UserRound, UserX, Users, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 
 type Cashier = {
@@ -28,12 +28,26 @@ export default function CashierManagement() {
     const [showForm, setShowForm] = useState(false);
     const [statusTarget, setStatusTarget] = useState<Cashier | null>(null);
     const [statusProcessing, setStatusProcessing] = useState(false);
+    const [passwordTarget, setPasswordTarget] = useState<Cashier | null>(null);
     const activeCount = cashiers.filter((cashier) => cashier.status === 'Active').length;
     const inactiveCount = cashiers.length - activeCount;
 
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         email: '',
+        password: '',
+        password_confirmation: '',
+    });
+
+    const {
+        data: passwordData,
+        setData: setPasswordData,
+        patch: patchPassword,
+        processing: passwordProcessing,
+        errors: passwordErrors,
+        reset: resetPassword,
+        clearErrors: clearPasswordErrors,
+    } = useForm({
         password: '',
         password_confirmation: '',
     });
@@ -71,6 +85,33 @@ export default function CashierManagement() {
                 onFinish: () => setStatusProcessing(false),
             },
         );
+    }
+
+    function openPasswordForm(cashier: Cashier) {
+        resetPassword();
+        clearPasswordErrors();
+        setPasswordTarget(cashier);
+    }
+
+    function closePasswordForm() {
+        if (passwordProcessing) return;
+        resetPassword();
+        clearPasswordErrors();
+        setPasswordTarget(null);
+    }
+
+    function submitPassword(e: FormEvent<HTMLFormElement>) {
+        e.preventDefault();
+        if (!passwordTarget || passwordProcessing) return;
+
+        patchPassword(`/owner/cashiers/${passwordTarget.id}/password`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                resetPassword();
+                setPasswordTarget(null);
+            },
+            onError: () => resetPassword('password', 'password_confirmation'),
+        });
     }
 
     useEffect(() => {
@@ -369,18 +410,29 @@ export default function CashierManagement() {
                                                         </span>
                                                     </td>
                                                     <td className="px-6 py-4 text-right">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => changeStatus(cashier)}
-                                                            aria-label={`${cashier.status === 'Active' ? 'Deactivate' : 'Activate'} ${cashier.name}`}
-                                                            className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${
-                                                                cashier.status === 'Active'
-                                                                    ? 'border-gray-200 text-gray-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700'
-                                                                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                                            }`}
-                                                        >
-                                                            {cashier.status === 'Active' ? 'Deactivate' : 'Activate'}
-                                                        </button>
+                                                        <div className="flex justify-end gap-2">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openPasswordForm(cashier)}
+                                                                aria-label={`Reset password for ${cashier.name}`}
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-700 transition hover:bg-violet-100"
+                                                            >
+                                                                <KeyRound className="size-3.5" />
+                                                                Reset password
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => changeStatus(cashier)}
+                                                                aria-label={`${cashier.status === 'Active' ? 'Deactivate' : 'Activate'} ${cashier.name}`}
+                                                                className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${
+                                                                    cashier.status === 'Active'
+                                                                        ? 'border-gray-200 text-gray-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700'
+                                                                        : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                                                }`}
+                                                            >
+                                                                {cashier.status === 'Active' ? 'Deactivate' : 'Activate'}
+                                                            </button>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             ))}
@@ -502,6 +554,105 @@ export default function CashierManagement() {
                                       : 'Activate account'}
                             </button>
                         </div>
+                    </section>
+                </div>
+            )}
+            {passwordTarget && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/55 p-4 backdrop-blur-[2px]"
+                    onMouseDown={(event) => {
+                        if (event.currentTarget === event.target) {
+                            closePasswordForm();
+                        }
+                    }}
+                >
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="cashier-password-title"
+                        className="my-auto w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white shadow-2xl shadow-black/25"
+                    >
+                        <form onSubmit={submitPassword}>
+                            <div className="flex items-start justify-between gap-4 border-b border-gray-100 p-6 sm:p-7">
+                                <div className="flex items-start gap-3">
+                                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                                        <KeyRound className="size-5" />
+                                    </span>
+                                    <div>
+                                        <h2 id="cashier-password-title" className="text-lg font-extrabold text-[#19191C]">
+                                            Reset cashier password
+                                        </h2>
+                                        <p className="mt-1 text-xs text-gray-500">Set a new sign-in password for {passwordTarget.name}.</p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={passwordProcessing}
+                                    onClick={closePasswordForm}
+                                    aria-label="Close password form"
+                                    className="flex size-9 shrink-0 items-center justify-center rounded-xl text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                                >
+                                    <X className="size-5" />
+                                </button>
+                            </div>
+                            <div className="space-y-4 p-6 sm:p-7">
+                                <div>
+                                    <label htmlFor="cashier-new-password" className="mb-2 block text-xs font-bold text-gray-700">
+                                        New password
+                                    </label>
+                                    <input
+                                        id="cashier-new-password"
+                                        type="password"
+                                        required
+                                        minLength={8}
+                                        autoComplete="new-password"
+                                        value={passwordData.password}
+                                        onChange={(event) => setPasswordData('password', event.target.value)}
+                                        aria-invalid={Boolean(passwordErrors.password)}
+                                        className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10"
+                                        placeholder="Enter a secure password"
+                                    />
+                                    {passwordErrors.password && <p className="mt-1.5 text-xs font-medium text-red-600">{passwordErrors.password}</p>}
+                                </div>
+                                <div>
+                                    <label htmlFor="cashier-confirm-password" className="mb-2 block text-xs font-bold text-gray-700">
+                                        Confirm new password
+                                    </label>
+                                    <input
+                                        id="cashier-confirm-password"
+                                        type="password"
+                                        required
+                                        minLength={8}
+                                        autoComplete="new-password"
+                                        value={passwordData.password_confirmation}
+                                        onChange={(event) => setPasswordData('password_confirmation', event.target.value)}
+                                        className="h-11 w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10"
+                                        placeholder="Enter the password again"
+                                    />
+                                </div>
+                                <p className="text-xs leading-relaxed text-gray-500">
+                                    Passwords must be at least eight characters and include letters and numbers.
+                                </p>
+                            </div>
+                            <div className="flex flex-col-reverse gap-2 border-t border-gray-100 bg-gray-50/80 p-5 sm:flex-row sm:justify-end sm:gap-3 sm:px-7">
+                                <button
+                                    type="button"
+                                    disabled={passwordProcessing}
+                                    onClick={closePasswordForm}
+                                    className="rounded-xl border border-gray-200 bg-white px-5 py-3 text-sm font-bold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={passwordProcessing}
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#19191C] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#303033] disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    {passwordProcessing && <LoaderCircle className="size-4 animate-spin" />}
+                                    {passwordProcessing ? 'Updating password...' : 'Update password'}
+                                </button>
+                            </div>
+                        </form>
                     </section>
                 </div>
             )}

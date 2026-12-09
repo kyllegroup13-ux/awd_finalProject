@@ -1,7 +1,5 @@
 <?php
 
-use Illuminate\Support\Facades\DB;
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\CashierManagementController;
 use App\Http\Controllers\Owner\CategoryManagementController;
 use App\Http\Controllers\Owner\InventoryManagementController;
@@ -14,6 +12,7 @@ use App\Models\ProductVariant;
 use App\Models\Sale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -54,7 +53,7 @@ Route::middleware(['auth', 'owner'])->group(function () {
             ->get();
 
         $lowStockQuery = ProductVariant::query()
-            ->whereHas('product', fn($query) => $query->notArchived())
+            ->whereHas('product', fn ($query) => $query->notArchived())
             ->whereColumn('stock_quantity', '<=', 'reorder_level');
 
         return Inertia::render('dashboard', [
@@ -85,6 +84,11 @@ Route::middleware(['auth', 'owner'])->group(function () {
         [CashierManagementController::class, 'updateStatus']
     )->name('owner.cashiers.update-status');
 
+    Route::patch(
+        '/owner/cashiers/{cashier}/password',
+        [CashierManagementController::class, 'updatePassword']
+    )->name('owner.cashiers.update-password');
+
     Route::get(
         '/owner/sales',
         [SalesRecordController::class, 'index']
@@ -99,6 +103,11 @@ Route::middleware(['auth', 'owner'])->group(function () {
         '/owner/sales-analytics/trends',
         [SalesAnalyticsController::class, 'trends']
     )->name('owner.sales-analytics.trends');
+
+    Route::get(
+        '/owner/sales-analytics/transactions',
+        [SalesAnalyticsController::class, 'transactions']
+    )->name('owner.sales-analytics.transactions');
 
     Route::get(
         '/owner/sales-analytics/products',
@@ -183,7 +192,7 @@ Route::middleware(['auth', 'owner'])->group(function () {
         ];
 
         $base = ProductVariant::query()
-            ->whereHas('product', fn($query) => $query->notArchived());
+            ->whereHas('product', fn ($query) => $query->notArchived());
         $counts = [
             'total' => (clone $base)->count(),
             'inStock' => (clone $base)
@@ -206,9 +215,9 @@ Route::middleware(['auth', 'owner'])->group(function () {
                 });
             })
             ->when($filters['category'], function ($query, $id) {
-                $query->whereHas('product', fn($p) => $p->where('category_id', $id));
+                $query->whereHas('product', fn ($p) => $p->where('category_id', $id));
             })
-            ->when($filters['size'], fn($query, $size) => $query->where('size', $size))
+            ->when($filters['size'], fn ($query, $size) => $query->where('size', $size))
             ->when($filters['status'] === 'in', function ($query) {
                 $query->where('stock_quantity', '>', 0)
                     ->whereColumn('stock_quantity', '>', 'reorder_level');
@@ -217,7 +226,7 @@ Route::middleware(['auth', 'owner'])->group(function () {
                 $query->where('stock_quantity', '>', 0)
                     ->whereColumn('stock_quantity', '<=', 'reorder_level');
             })
-            ->when($filters['status'] === 'out', fn($query) => $query->where('stock_quantity', 0))
+            ->when($filters['status'] === 'out', fn ($query) => $query->where('stock_quantity', 0))
             ->latest('id')
             ->paginate(10)
             ->withQueryString();
@@ -294,7 +303,6 @@ Route::get('/session-diagnostic', function (Request $request) {
     ]);
 });
 
-
 Route::get('/cookie-diagnostic', function () {
     return response(
         '{"message":"Raw cookie header test"}',
@@ -306,7 +314,6 @@ Route::get('/cookie-diagnostic', function () {
         ]
     );
 });
-
 
 Route::get('/database-diagnostic', function () {
 
@@ -355,24 +362,21 @@ Route::get('/database-diagnostic', function () {
             'status' => 'Connected',
             'server' => $server,
             'id_columns' => $idColumns,
-            'inventory_transactions_definition' =>
-                (array) $inventoryTable,
+            'inventory_transactions_definition' => (array) $inventoryTable,
             'auto_increment_setting' => $autoIncSetting,
         ]);
 
-    } catch (\Throwable $e) {
+    } catch (Throwable $e) {
 
         report($e);
 
         return response()->json([
-            'status' => 'Diagnostic failed'
+            'status' => 'Diagnostic failed',
         ], 503);
     }
 
 })->middleware('auth');
 
-
-
 // Authentication and account settings
-require __DIR__ . '/settings.php';
-require __DIR__ . '/auth.php';
+require __DIR__.'/settings.php';
+require __DIR__.'/auth.php';

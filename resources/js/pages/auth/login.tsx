@@ -13,10 +13,9 @@ type LoginForm = {
 
 type LoginProps = {
     status?: string;
-    canResetPassword: boolean;
 };
 
-export default function Login({ status, canResetPassword }: LoginProps) {
+export default function Login({ status }: LoginProps) {
     const [showPassword, setShowPassword] = useState(false);
 
     const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
@@ -128,14 +127,6 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                             />
                             Remember me
                         </label>
-                        {canResetPassword && (
-                            <Link
-                                href="/forgot-password"
-                                className="text-xs font-semibold text-[#1C3155] transition hover:text-[#397EFA] hover:underline"
-                            >
-                                Forgot password?
-                            </Link>
-                        )}
                     </div>
 
                     <button

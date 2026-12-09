@@ -10,6 +10,32 @@ use Illuminate\Support\Facades\DB;
 
 class SalesAnalyticsController extends Controller
 {
+    public function transactions(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:500'],
+        ]);
+
+        $transactions = Sale::query()
+            ->with(['cashier:id,name', 'payment:id,sale_id,payment_method'])
+            ->where('status', 'completed')
+            ->whereDate('created_at', '>=', $validated['from'])
+            ->whereDate('created_at', '<=', $validated['to'])
+            ->latest()
+            ->paginate($request->integer('per_page', 10))
+            ->through(static fn (Sale $sale): array => [
+                'receipt_number' => $sale->receipt_number,
+                'created_at' => $sale->created_at?->toISOString(),
+                'cashier_name' => $sale->cashier?->name,
+                'payment_method' => $sale->payment?->payment_method,
+                'total_amount' => $sale->total_amount,
+            ]);
+
+        return response()->json($transactions);
+    }
+
     public function products(Request $request): JsonResponse
     {
         $validated = $request->validate([
