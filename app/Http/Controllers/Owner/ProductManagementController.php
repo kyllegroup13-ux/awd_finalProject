@@ -86,6 +86,7 @@ class ProductManagementController extends Controller
                     'size' => $variantData['size'],
                     'color' => $variantData['color'],
                     'price' => $variantData['price'],
+                    'cost_price' => $variantData['cost_price'],
                     'stock_quantity' => $variantData['stock_quantity'],
                     'reorder_level' => $variantData['reorder_level'] ?? 5,
                 ]);

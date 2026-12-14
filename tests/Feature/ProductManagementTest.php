@@ -32,7 +32,7 @@ it('creates each product variant with its own stock quantity', function () {
                 'size' => 'S',
                 'color' => 'Black',
                 'price' => 299,
-                'cost_price' => 150, 
+                'cost_price' => 150,
                 'stock_quantity' => 3,
                 'reorder_level' => 2,
             ],
@@ -54,7 +54,9 @@ it('creates each product variant with its own stock quantity', function () {
     $mediumVariant = ProductVariant::where('sku', 'STOCKED-M-BLACK')->firstOrFail();
 
     expect($smallVariant->stock_quantity)->toBe(3)
-        ->and($mediumVariant->stock_quantity)->toBe(8);
+        ->and($mediumVariant->stock_quantity)->toBe(8)
+        ->and($smallVariant->cost_price)->toBe('150.00')
+        ->and($mediumVariant->cost_price)->toBe('150.00');
 
     expect(
         DB::table('inventory_transactions')
@@ -130,7 +132,7 @@ it('archives and restores a product while preserving its inventory history', fun
     actingAs($owner)
         ->get('/owner/manage/products')
         ->assertOk()
-        ->assertInertia(fn(AssertableInertia $page) => $page
+        ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('owner/products')
             ->where('archivedCount', 1)
             ->where('products.data', []));
@@ -138,7 +140,7 @@ it('archives and restores a product while preserving its inventory history', fun
     actingAs($owner)
         ->get('/owner/manage/products?archived=1')
         ->assertOk()
-        ->assertInertia(fn(AssertableInertia $page) => $page
+        ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('owner/products')
             ->where('archived', true)
             ->where('archivedCount', 1)
@@ -157,7 +159,7 @@ it('archives and restores a product while preserving its inventory history', fun
     actingAs($owner)
         ->get('/owner/manage/products')
         ->assertOk()
-        ->assertInertia(fn(AssertableInertia $page) => $page
+        ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('owner/products')
             ->where('archivedCount', 0)
             ->where('products.data.0.id', $product->id));

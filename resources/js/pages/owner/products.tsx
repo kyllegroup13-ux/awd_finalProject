@@ -1116,7 +1116,6 @@ export default function OwnerProducts({ products, categories, filters, archived,
                                                 </label>
                                                 <input
                                                     id="new-variant-cost-price"
-                                                    required
                                                     type="number"
                                                     min="0"
                                                     max="99999999.99"
